@@ -2239,6 +2239,7 @@
     for (const cue of explicitCues) {
       const following = mentions.find(item => item.position >= cue.index + cue[0].length);
       if (following) return following.boundary;
+      if (/^(?:從|由)/u.test(cue[0])) continue;
       const preceding = mentions.filter(item => item.end <= cue.index).at(-1);
       if (preceding) return preceding.boundary;
     }
@@ -2255,6 +2256,19 @@
       if (preceding && (!following || preceding.boundary.name !== following.boundary.name)) return preceding.boundary;
     }
     return null;
+  }
+
+  function tripOriginPlaceFromText(text) {
+    const value = String(text || "");
+    const patterns = [
+      /(?:出發地|起點)\s*(?:是|在|為|：|:)?\s*([^，,。；;\n]+?)(?=\s*(?:出發|起程|前往|抵達|到達|直接到|第\s*(?:\d+|[一二兩三四五六七八九十]{1,3})\s*天)|[，,。；;\n]|$)/gu,
+      /(?:從|由)\s*([^，,。；;\n]+?)\s*(?=出發|起程)/gu
+    ];
+    const matches = patterns.flatMap(pattern => [...value.matchAll(pattern)]);
+    matches.sort((a, b) => a.index - b.index);
+    const place = matches[0]?.[1]?.trim();
+    if (!place || /^(?:目前位置|所在地|家|家裡|住家|附近|起點)$/u.test(place)) return "";
+    return place;
   }
 
   function tripDestinationBoundaryFromText(text, mentions) {
@@ -2285,7 +2299,11 @@
       ? markers.find(marker => marker.index > firstDayMarker.index)?.index ?? value.length
       : markers[0]?.index ?? value.length;
     const originContext = value.slice(0, originContextEnd);
-    let originBoundary = tripOriginBoundaryFromText(originContext, tripCountyMentions(originContext));
+    const originQuery = tripOriginPlaceFromText(value);
+    const originQueryMentions = originQuery ? tripCountyMentions(originQuery) : [];
+    let originBoundary = originQuery
+      ? originQueryMentions[0]?.boundary || null
+      : tripOriginBoundaryFromText(originContext, tripCountyMentions(originContext));
     const firstDayIndex = markers[0]?.index ?? 0;
     const prelude = value.slice(0, firstDayIndex);
     const preludeMentions = tripCountyMentions(prelude);
@@ -2353,7 +2371,7 @@
       if (/上午|早上/u.test(timeMatch[0]) && hour === 12) hour = 0;
       if (hour <= 23 && minute <= 59) departureMinute = hour * 60 + minute;
     }
-    return { originBoundary, nights, departureMinute, days: plannedDays };
+    return { originBoundary, originQuery, nights, departureMinute, days: plannedDays };
   }
 
   function parseTripStartCoordinates(query) {
@@ -3807,10 +3825,11 @@
           $("#startLocationStatus").textContent = "正在查詢輸入的起點…";
           manualStart = await resolveTripStartLocation(startQuery);
           $("#startLocationStatus").textContent = `起點解析為：${manualStart.label}（${manualStart.lat.toFixed(5)}, ${manualStart.lon.toFixed(5)}）`;
-        } else if (routeRequest?.originBoundary && $("#startSpot").value === "current") {
+        } else if ((routeRequest?.originQuery || routeRequest?.originBoundary) && $("#startSpot").value === "current") {
           submitButton.disabled = true;
-          $("#startLocationStatus").textContent = `依旅程描述查詢起點：${routeRequest.originBoundary.shortName}…`;
-          manualStart = await resolveTripStartLocation(routeRequest.originBoundary.shortName);
+          const originQuery = routeRequest.originQuery || routeRequest.originBoundary.shortName;
+          $("#startLocationStatus").textContent = `依旅程描述查詢起點：${originQuery}…`;
+          manualStart = await resolveTripStartLocation(originQuery);
           $("#startLocationStatus").textContent = `起點解析為：${manualStart.label}（${manualStart.lat.toFixed(5)}, ${manualStart.lon.toFixed(5)}）`;
         }
         if (!manualStart && $("#startSpot").value === "current" && !userPosition) {
