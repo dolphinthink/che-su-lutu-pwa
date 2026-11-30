@@ -1864,8 +1864,10 @@
     if (lunchStop) lunchStop.destination.options = day.lunchOptions;
   }
 
-  function closestBackupSpots(center, excludedIds) {
-    return spots.filter(spot => spot.overnightEligible !== false && !excludedIds.has(spot.id))
+  function closestBackupSpots(center, excludedIds, excludedCoordinates = new Set()) {
+    const centerKey = tripPointIdentity(center);
+    return spots.filter(spot => spot.overnightEligible !== false && !excludedIds.has(spot.id)
+      && !excludedCoordinates.has(tripPointIdentity(spot)) && tripPointIdentity(spot) !== centerKey)
       .map(spot => ({ spot, distanceKm: haversineKm(center, spot) }))
       .sort((a, b) => a.distanceKm - b.distanceKm)
       .slice(0, 3);
@@ -2477,6 +2479,7 @@
     let exceeded = false;
     if (routeRequest && resolvedRouteDays?.length) {
       const usedNightSpots = new Set(startingSpot ? [startingSpot.id] : []);
+      const usedNightCoordinates = new Set([tripPointIdentity(current)]);
       for (const routeDay of resolvedRouteDays) {
         routeDay.origin = { ...routeOrigin };
         routeDay.originName = routeOriginName;
@@ -2488,6 +2491,7 @@
             isInsideGeometry(Number(routeDay.destinationPoint.lon), Number(routeDay.destinationPoint.lat), boundary.geometry));
           const countyName = destinationCounty?.name || countyAtPoint(Number(routeDay.destinationPoint.lon), Number(routeDay.destinationPoint.lat));
           const candidates = spots.filter(spot => spot.overnightEligible !== false && !usedNightSpots.has(spot.id)
+            && !usedNightCoordinates.has(tripPointIdentity(spot))
             && (!countyName || normalizeSearchText(spot.county || countyAtPoint(Number(spot.lon), Number(spot.lat))) === normalizeSearchText(countyName)))
             .map(spot => ({ spot, distanceKm: haversineKm(routeDay.destinationPoint, spot), hits: preferenceHits(spot, preferences) }))
             .filter(item => item.distanceKm <= 50)
@@ -2502,6 +2506,7 @@
             routeDay.destinationDistanceKm = choice.distanceKm;
             itinerary.push({ day: routeDay.day, spot: choice.spot, distance, hits: choice.hits, origin: routeDay.origin, originName: routeOriginName, exceeded: distance > maxKm });
             usedNightSpots.add(choice.spot.id);
+            usedNightCoordinates.add(tripPointIdentity(choice.spot));
             routeOrigin = end;
             routeOriginName = choice.spot.name;
           } else {
@@ -2522,7 +2527,10 @@
       }
     } else {
       for (let day = 1; day <= days; day++) {
-        const ranked = [...unplanned].map(id => getSpot(id)).filter(Boolean).map(spot => ({ spot, distance: haversineKm(current, spot), hits: preferenceHits(spot, preferences) }));
+        const plannedCoordinates = new Set(itinerary.map(item => tripPointIdentity(item.spot)));
+        plannedCoordinates.add(tripPointIdentity(current));
+        const ranked = [...unplanned].map(id => getSpot(id)).filter(spot => spot && !plannedCoordinates.has(tripPointIdentity(spot)))
+          .map(spot => ({ spot, distance: haversineKm(current, spot), hits: preferenceHits(spot, preferences) }));
         if (!ranked.length) break;
         const within = ranked.filter(item => item.distance <= maxKm);
         const pool = within.length ? within : ranked;
@@ -2550,9 +2558,13 @@
     }
 
     const excludedBackupIds = new Set(itinerary.map(item => item.spot.id));
-    if (startingSpot) excludedBackupIds.add(startingSpot.id);
+    const excludedBackupCoordinates = new Set(itinerary.map(item => tripPointIdentity(item.spot)));
+    if (startingSpot) {
+      excludedBackupIds.add(startingSpot.id);
+      excludedBackupCoordinates.add(tripPointIdentity(startingSpot));
+    }
     for (const item of itinerary) {
-      item.backups = closestBackupSpots(item.spot, excludedBackupIds);
+      item.backups = closestBackupSpots(item.spot, excludedBackupIds, excludedBackupCoordinates);
       item.foods = null;
       item.attractions = null;
     }
@@ -2741,8 +2753,13 @@
     }
     item.attractions = closestDirectoryPoints(activeTripAttractionPoints, center, 25, 5);
     const excludedIds = new Set(activeTripItinerary.map(planItem => planItem.spot.id));
-    if (activeTripDetails?.startingSpotId) excludedIds.add(activeTripDetails.startingSpotId);
-    item.backups = closestBackupSpots(center, excludedIds);
+    const excludedCoordinates = new Set(activeTripItinerary.map(planItem => tripPointIdentity(planItem.spot)));
+    if (activeTripDetails?.startingSpotId) {
+      excludedIds.add(activeTripDetails.startingSpotId);
+      const startingSpot = getSpot(activeTripDetails.startingSpotId);
+      if (startingSpot) excludedCoordinates.add(tripPointIdentity(startingSpot));
+    }
+    item.backups = closestBackupSpots(center, excludedIds, excludedCoordinates);
   }
 
   function updateOvernightInRoute(dayIndex, spot) {
@@ -2789,9 +2806,14 @@
 
   function syncTripBackups() {
     const excludedIds = new Set(activeTripItinerary.map(item => item.spot.id));
-    if (activeTripDetails?.startingSpotId) excludedIds.add(activeTripDetails.startingSpotId);
+    const excludedCoordinates = new Set(activeTripItinerary.map(item => tripPointIdentity(item.spot)));
+    if (activeTripDetails?.startingSpotId) {
+      excludedIds.add(activeTripDetails.startingSpotId);
+      const startingSpot = getSpot(activeTripDetails.startingSpotId);
+      if (startingSpot) excludedCoordinates.add(tripPointIdentity(startingSpot));
+    }
     for (const item of activeTripItinerary) {
-      item.backups = closestBackupSpots(item.spot, excludedIds);
+      item.backups = closestBackupSpots(item.spot, excludedIds, excludedCoordinates);
     }
   }
 
@@ -2840,7 +2862,10 @@
     if (previous.type === "overnight") {
       const item = activeTripItinerary.find(planItem => planItem.day === dayNumber);
       const spot = createTripEditedSpot(lat, lon, name, item?.spot || day.overnightSpot);
-      if (activeTripItinerary.some(planItem => planItem.day !== dayNumber && planItem.spot.id === spot.id)) {
+      const startingSpot = getSpot(activeTripDetails?.startingSpotId);
+      if (activeTripItinerary.some(planItem => planItem.day !== dayNumber
+        && (planItem.spot.id === spot.id || tripPointIdentity(planItem.spot) === tripPointIdentity(spot)))
+        || startingSpot && tripPointIdentity(startingSpot) === tripPointIdentity(spot)) {
         return notify("這個泊點已安排在其他夜晚，請選擇不同位置。");
       }
       if (item) {
@@ -2879,8 +2904,14 @@
       if (!item) return;
       const countyName = day.destinationBoundary?.name || countyAtPoint(Number(day.destinationPoint?.lon), Number(day.destinationPoint?.lat));
       const excludedIds = new Set(activeTripItinerary.filter(planItem => planItem.day !== dayNumber).map(planItem => planItem.spot.id));
-      if (activeTripDetails?.startingSpotId) excludedIds.add(activeTripDetails.startingSpotId);
+      const excludedCoordinates = new Set(activeTripItinerary.filter(planItem => planItem.day !== dayNumber).map(planItem => tripPointIdentity(planItem.spot)));
+      if (activeTripDetails?.startingSpotId) {
+        excludedIds.add(activeTripDetails.startingSpotId);
+        const startingSpot = getSpot(activeTripDetails.startingSpotId);
+        if (startingSpot) excludedCoordinates.add(tripPointIdentity(startingSpot));
+      }
       const candidates = spots.filter(spot => spot.overnightEligible !== false && spot.id !== item.spot.id && !excludedIds.has(spot.id)
+        && tripPointIdentity(spot) !== tripPointIdentity(item.spot) && !excludedCoordinates.has(tripPointIdentity(spot))
         && (!countyName || normalizeSearchText(spot.county || countyAtPoint(Number(spot.lon), Number(spot.lat))) === normalizeSearchText(countyName)))
         .map(spot => ({ spot, distanceKm: haversineKm(day.destinationPoint, spot), hits: preferenceHits(spot, day.preferences || []) }))
         .filter(candidate => candidate.distanceKm <= 50)
@@ -2926,7 +2957,10 @@
   function replacePlannedOvernightSpot(dayNumber, spotId) {
     const spot = getSpot(spotId);
     const item = activeTripItinerary.find(planItem => planItem.day === dayNumber);
-    if (!spot || !item || activeTripItinerary.some(planItem => planItem.day !== dayNumber && planItem.spot.id === spot.id)) return;
+    const startingSpot = getSpot(activeTripDetails?.startingSpotId);
+    if (!spot || !item || activeTripItinerary.some(planItem => planItem.day !== dayNumber
+      && (planItem.spot.id === spot.id || tripPointIdentity(planItem.spot) === tripPointIdentity(spot)))
+      || startingSpot && tripPointIdentity(startingSpot) === tripPointIdentity(spot)) return;
     item.spot = { ...spot };
     item.roadMetrics = null;
     refreshTripParkingSuggestions(item, item.spot);

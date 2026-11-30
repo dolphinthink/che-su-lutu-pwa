@@ -1,9 +1,9 @@
-const CACHE_NAME = "che-su-lutu-shell-v61";
+const CACHE_NAME = "che-su-lutu-shell-v62";
 const CORE_SHELL = [
   "./",
   "./index.html",
   "./styles.css?v=20261130-1",
-  "./app.js?v=20261130-1",
+  "./app.js?v=20261130-2",
   "./manifest.webmanifest"
 ];
 const OPTIONAL_SHELL = [
