@@ -57,6 +57,7 @@
   let activeTripAttractionPoints = [];
   let activeTripDirectoryError = false;
   let activeTripRouteError = false;
+  let manualTripPreferenceSelection = null;
   let lastTripRouteRequestAt = 0;
   const tripRoadMetricCache = new Map();
   const tripMealAvailabilityCache = new Map();
@@ -1682,6 +1683,7 @@
     temple: /廟|寺|宮|堂|神社|祠|道觀|佛堂|天壇|壇|殿/i,
     service: /服務區|休息站|國道|交流道/i
   };
+  const tripPreferenceLabels = { sea: "海邊／海線", mountain: "山區／森林", spring: "溫泉", temple: "廟宇", service: "服務區／休息站" };
 
   function chineseNumber(value) {
     const map = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
@@ -1690,6 +1692,12 @@
     if (value.startsWith("十")) return 10 + (map[value[1]] || 0);
     if (value.includes("十")) return (map[value[0]] || 1) * 10 + (map[value[2]] || 0);
     return map[value] || 0;
+  }
+
+  function syncInferredTripPreferences() {
+    const text = $("#needsInput").value;
+    const inferred = new Set(Object.entries(preferenceRules).filter(([, pattern]) => pattern.test(text)).map(([key]) => key));
+    for (const checkbox of $$("input[name='pref']")) checkbox.checked = inferred.has(checkbox.value);
   }
 
   function parseRequirementsFromText() {
@@ -1705,16 +1713,25 @@
       const nearest = choices.reduce((a, b) => Math.abs(b - Number(kmMatch[1])) < Math.abs(a - Number(kmMatch[1])) ? b : a);
       $("#maxKm").value = String(nearest);
     }
-    const inferred = Object.entries(preferenceRules).filter(([, pattern]) => pattern.test(text)).map(([key]) => key);
-    for (const key of inferred) {
-      const checkbox = $(`input[name="pref"][value="${key}"]`);
-      if (checkbox) checkbox.checked = true;
-    }
+    if (manualTripPreferenceSelection === null) syncInferredTripPreferences();
   }
 
   function preferenceHits(spot, preferences) {
-    const name = spot.name;
-    return preferences.filter(key => preferenceRules[key]?.test(name));
+    const searchable = [spot?.name, spot?.category, spot?.type, spot?.kind, spot?.amenity, spot?.description].filter(Boolean).join(" ");
+    return preferences.filter(key => preferenceRules[key]?.test(searchable));
+  }
+
+  function tripPointIdentity(point) {
+    const lat = Number(point?.lat);
+    const lon = Number(point?.lon);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) return stableId(lat, lon);
+    return String(point?.id || normalizeSearchText(point?.name || ""));
+  }
+
+  function updateTripDayPreferenceHits(day) {
+    const preferences = day?.preferences || [];
+    const points = [...(day?.stops || []), ...(day?.overnightSpot ? [day.overnightSpot] : [])];
+    day.preferenceHits = [...new Set(points.flatMap(point => preferenceHits(point, preferences)))];
   }
 
   function closestDirectoryPoints(points, center, maxKm, limit) {
@@ -1840,7 +1857,9 @@
     const lunchCenter = lunchStop?.destination || pointAtTripRouteFraction(day.routeShape, 0.52) || day.end;
     const lunchNearby = closestDirectoryPoints(foodPoints, lunchCenter, 8, 90);
     day.breakfastOptions = recommendFoodsByMeal(breakfastNearby, day.origin, minutes, { strictOpeningHours: true }).breakfast.foods;
-    day.lunchOptions = recommendFoodsByMeal(lunchNearby, lunchCenter, minutes, { strictOpeningHours: true }).lunch.foods;
+    const rejectedMealKeys = new Set(day.rejectedMealStopKeys || []);
+    day.lunchOptions = recommendFoodsByMeal(lunchNearby, lunchCenter, minutes, { strictOpeningHours: true }).lunch.foods
+      .filter(food => !rejectedMealKeys.has(tripPointIdentity(food)));
     day.dinnerOptions = recommendFoodsByMeal(dinnerNearby, day.end, minutes, { strictOpeningHours: true }).dinner.foods;
     if (lunchStop) lunchStop.destination.options = day.lunchOptions;
   }
@@ -1946,7 +1965,7 @@
     };
   }
 
-  function selectTripRouteAttractions(points, shape, durationSeconds) {
+  function selectTripRouteAttractions(points, shape, durationSeconds, preferences = []) {
     if (!shape?.segments?.length || shape.totalKm < 25) return [];
     const targets = durationSeconds >= 4 * 60 * 60 ? [0.26, 0.74] : durationSeconds >= 90 * 60 ? [0.28] : [];
     const bounds = shape.bounds;
@@ -1963,11 +1982,82 @@
     for (const target of targets) {
       const pool = candidates.filter(candidate => !chosen.some(item => (item.id && candidate.id && item.id === candidate.id) || (item.name === candidate.name && haversineKm(item, candidate) < 1)))
         .filter(candidate => Math.abs(candidate.routePosition.fraction - target) <= 0.24)
-        .sort((a, b) => (a.routePosition.distanceKm + Math.abs(a.routePosition.fraction - target) * 12)
-          - (b.routePosition.distanceKm + Math.abs(b.routePosition.fraction - target) * 12));
+        .sort((a, b) => {
+          const preferenceDifference = preferenceHits(b, preferences).length - preferenceHits(a, preferences).length;
+          if (preferenceDifference) return preferenceDifference;
+          return (a.routePosition.distanceKm + Math.abs(a.routePosition.fraction - target) * 12)
+            - (b.routePosition.distanceKm + Math.abs(b.routePosition.fraction - target) * 12);
+        });
       if (pool[0]) chosen.push({ ...pool[0], type: "attraction", dwellMinutes: 60 });
     }
     return chosen.sort((a, b) => a.routePosition.progressKm - b.routePosition.progressKm);
+  }
+
+  function replacementTripAttraction(day, current, legIndex, rejectedKeys) {
+    const shape = day.routeShape;
+    if (!shape?.segments?.length) return null;
+    const targetFraction = Number(current.routePosition?.fraction);
+    const target = Number.isFinite(targetFraction) ? targetFraction : 0.5;
+    const bounds = shape.bounds;
+    const usedKeys = new Set((day.legs || []).flatMap((leg, index) =>
+      index !== legIndex && leg.destination?.type === "attraction" ? [tripPointIdentity(leg.destination)] : []));
+    const candidates = activeTripAttractionPoints.flatMap(point => {
+      const lat = Number(point.lat);
+      const lon = Number(point.lon);
+      if (!point.name || !Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+      if (bounds && (lat < bounds.minLat - 0.09 || lat > bounds.maxLat + 0.09 || lon < bounds.minLon - 0.12 || lon > bounds.maxLon + 0.12)) return [];
+      const routePosition = measurePointOnTripRoute({ lat, lon }, shape);
+      if (routePosition.distanceKm > 8 || routePosition.fraction < 0.1 || routePosition.fraction > 0.9
+        || Math.abs(routePosition.fraction - target) > 0.24) return [];
+      const key = tripPointIdentity({ ...point, lat, lon });
+      if (rejectedKeys.has(key) || usedKeys.has(key)) return [];
+      return [{ ...point, lat, lon, routePosition }];
+    }).sort((a, b) => {
+      const preferenceDifference = preferenceHits(b, day.preferences || []).length - preferenceHits(a, day.preferences || []).length;
+      if (preferenceDifference) return preferenceDifference;
+      return (a.routePosition.distanceKm + Math.abs(a.routePosition.fraction - target) * 12)
+        - (b.routePosition.distanceKm + Math.abs(b.routePosition.fraction - target) * 12);
+    });
+    const candidate = candidates[0];
+    return candidate ? {
+      ...candidate,
+      type: "attraction",
+      dwellMinutes: Number(current.dwellMinutes) || 60,
+      rejectedRecommendationKeys: [...rejectedKeys]
+    } : null;
+  }
+
+  function replacementTripMeal(day, current, legIndex, rejectedKeys) {
+    const mealKey = /早餐/u.test(current.meal || "") ? "breakfast" : /晚餐/u.test(current.meal || "") ? "dinner" : "lunch";
+    const usedKeys = new Set((day.legs || []).flatMap((leg, index) =>
+      index !== legIndex && leg.destination?.type === "meal" ? [tripPointIdentity(leg.destination)] : []));
+    const center = { lat: Number(current.lat), lon: Number(current.lon) };
+    const availablePoints = activeTripFoodPoints.filter(point => {
+      const key = tripPointIdentity(point);
+      return !rejectedKeys.has(key) && !usedKeys.has(key);
+    });
+    for (const radiusKm of [8, 15, 25]) {
+      const nearby = closestDirectoryPoints(availablePoints, center, radiusKm, Infinity)
+        .filter(point => !day.routeShape?.segments?.length || measurePointOnTripRoute(point, day.routeShape).distanceKm <= 8);
+      const options = recommendFoodsByMeal(nearby, center, tripScheduleMealMinutes(day), { strictOpeningHours: false })[mealKey]?.foods || [];
+      const candidate = options.find(point => !rejectedKeys.has(tripPointIdentity(point)) && !usedKeys.has(tripPointIdentity(point)));
+      if (!candidate) continue;
+      const routePosition = day.routeShape?.segments?.length
+        ? measurePointOnTripRoute(candidate, day.routeShape)
+        : current.routePosition;
+      const allowedOptions = options.filter(point => !rejectedKeys.has(tripPointIdentity(point)) && !usedKeys.has(tripPointIdentity(point)));
+      return {
+        ...candidate,
+        name: candidate.name,
+        type: "meal",
+        meal: current.meal || "午餐",
+        options: allowedOptions,
+        routePosition,
+        dwellMinutes: Number(current.dwellMinutes) || 60,
+        rejectedRecommendationKeys: [...rejectedKeys]
+      };
+    }
+    return null;
   }
 
   async function prepareTripScheduleDay(day, attractionPoints, foodPoints) {
@@ -1989,7 +2079,7 @@
     day.routeMetrics = route ? { distanceM: route.distance, durationS: route.duration } : null;
     day.routeShape = shape;
 
-    const attractionStops = selectTripRouteAttractions(attractionPoints, shape, baselineDuration);
+    const attractionStops = selectTripRouteAttractions(attractionPoints, shape, baselineDuration, day.preferences || []);
     const lunchCenter = pointAtTripRouteFraction(shape, 0.52) || day.end;
     const nearbyLunchPlaces = closestDirectoryPoints(foodPoints, lunchCenter, 8, 90);
     let lunchMinute = day.departureMinute + baselineDuration / 60 * measurePointOnTripRoute(lunchCenter, shape).fraction;
@@ -2029,6 +2119,7 @@
       roadMetrics: null
     }));
     refreshTripScheduleMealOptions(day, foodPoints);
+    updateTripDayPreferenceHits(day);
     return day;
   }
 
@@ -2391,15 +2482,17 @@
         routeDay.originName = routeOriginName;
         routeDay.departureMinute = routeRequest.departureMinute;
         routeDay.maxKm = maxKm;
+        routeDay.preferences = preferences;
         if (routeDay.day <= nights) {
           const destinationCounty = routeDay.destinationBoundary || countyBoundaries.find(boundary =>
             isInsideGeometry(Number(routeDay.destinationPoint.lon), Number(routeDay.destinationPoint.lat), boundary.geometry));
           const countyName = destinationCounty?.name || countyAtPoint(Number(routeDay.destinationPoint.lon), Number(routeDay.destinationPoint.lat));
-          const choice = spots.filter(spot => spot.overnightEligible !== false && !usedNightSpots.has(spot.id)
+          const candidates = spots.filter(spot => spot.overnightEligible !== false && !usedNightSpots.has(spot.id)
             && (!countyName || normalizeSearchText(spot.county || countyAtPoint(Number(spot.lon), Number(spot.lat))) === normalizeSearchText(countyName)))
-            .map(spot => ({ spot, distanceKm: haversineKm(routeDay.destinationPoint, spot) }))
+            .map(spot => ({ spot, distanceKm: haversineKm(routeDay.destinationPoint, spot), hits: preferenceHits(spot, preferences) }))
             .filter(item => item.distanceKm <= 50)
-            .sort((a, b) => a.distanceKm - b.distanceKm)[0];
+            .sort((a, b) => b.hits.length - a.hits.length || a.distanceKm - b.distanceKm);
+          const choice = candidates[0];
           if (choice) {
             const end = { lat: Number(choice.spot.lat), lon: Number(choice.spot.lon) };
             const distance = haversineKm(routeDay.origin, end);
@@ -2407,7 +2500,7 @@
             routeDay.endName = choice.spot.name;
             routeDay.overnightSpot = choice.spot;
             routeDay.destinationDistanceKm = choice.distanceKm;
-            itinerary.push({ day: routeDay.day, spot: choice.spot, distance, hits: preferenceHits(choice.spot, preferences), origin: routeDay.origin, originName: routeOriginName, exceeded: distance > maxKm });
+            itinerary.push({ day: routeDay.day, spot: choice.spot, distance, hits: choice.hits, origin: routeDay.origin, originName: routeOriginName, exceeded: distance > maxKm });
             usedNightSpots.add(choice.spot.id);
             routeOrigin = end;
             routeOriginName = choice.spot.name;
@@ -2434,12 +2527,15 @@
         const within = ranked.filter(item => item.distance <= maxKm);
         const pool = within.length ? within : ranked;
         if (!within.length) exceeded = true;
-        pool.sort((a, b) => {
+        const preferredPool = preferences.length ? pool.filter(item => item.hits.length) : [];
+        const rankedPool = preferredPool.length ? preferredPool : pool;
+        rankedPool.sort((a, b) => {
+          if (preferences.length && a.hits.length !== b.hits.length) return b.hits.length - a.hits.length;
           const aScore = a.distance - Math.min(a.hits.length, 2) * 24;
           const bScore = b.distance - Math.min(b.hits.length, 2) * 24;
           return aScore - bScore;
         });
-        const choice = pool[0];
+        const choice = rankedPool[0];
         itinerary.push({ day, spot: choice.spot, distance: choice.distance, hits: choice.hits, origin: routeOrigin, originName: routeOriginName, exceeded: choice.distance > maxKm });
         unplanned.delete(choice.spot.id);
         current = { lat: Number(choice.spot.lat), lon: Number(choice.spot.lon) };
@@ -2548,6 +2644,10 @@
         let stop = destination.dwellMinutes ? `約 ${destination.dwellMinutes} 分鐘` : destination.type === "overnight" ? "過夜" : "—";
         let details = `<a href="${escapeHtml(mapsDirectionsUrl(leg.origin, destination))}" target="_blank" rel="noopener">本段導航 ↗</a>`;
         let editorMarkup = "";
+        const recommendationDisabled = options.routeStatus === "loading" ? " disabled" : "";
+        if (["attraction", "meal", "overnight"].includes(destination.type)) {
+          details += ' <button type="button" class="trip-stop-recommend-button" data-trip-stop-recommend data-day="' + day.day + '" data-leg="' + legIndex + '"' + recommendationDisabled + '>不喜歡，換一個 ↻</button>';
+        }
         if (destination.type === "attraction") {
           const url = googleSearchUrl(destination.name, destination.lat, destination.lon, "near");
           details += `　<a href="${escapeHtml(url)}" target="_blank" rel="noopener">景點資訊 ↗</a>`;
@@ -2582,6 +2682,20 @@
     }).join("");
     const overview = days.map(day => `第 ${day.day} 天由 ${day.originName} 前往${day.destinationName}${day.overnightSpot ? `，夜宿${day.endName}` : day.returnsToStart ? "，行程返回起點" : ""}`).join("；");
     root.innerHTML = `<section class="trip-schedule"><div class="section-heading"><div><h2>每日路線與停留時間表</h2><span>依旅程描述安排：${escapeHtml(overview)}。可個別修改停留點的名稱、位置與時間，或移動／移除該點；其他安排會保留。</span></div></div>${cards}<p class="form-disclaimer">行車里程與時間依 OpenStreetMap 道路資料估算，不含即時路況。景點與店家營業狀況請出發前確認。</p></section>`;
+    const schedule = root.querySelector(".trip-schedule");
+    for (const day of days) {
+      if (!day.preferences?.length) continue;
+      const notice = document.createElement("p");
+      if (day.preferenceHits?.length) {
+        notice.className = "trip-preference-notice";
+        notice.textContent = "第 " + day.day + " 天已優先安排：" + day.preferenceHits.map(key => tripPreferenceLabels[key] || key).join("、");
+      } else {
+        notice.className = "plan-warning";
+        notice.textContent = "第 " + day.day + " 天沿途沒有符合所選偏好的泊點或景點，已依目的地與路線安排。";
+      }
+      const disclaimer = schedule?.querySelector(".form-disclaimer");
+      schedule?.insertBefore(notice, disclaimer || null);
+    }
   }
 
   function rebuildTripScheduleLegs(day, destinations = (day.legs || []).map(leg => leg.destination)) {
@@ -2593,6 +2707,7 @@
       roadMetrics: null
     }));
     day.stops = destinations.filter(destination => ["attraction", "meal"].includes(destination.type));
+    updateTripDayPreferenceHits(day);
     const end = destinations.at(-1);
     if (end) {
       day.end = { lat: Number(end.lat), lon: Number(end.lon) };
@@ -2753,6 +2868,48 @@
     destinations.splice(legIndex, 1);
     rebuildTripScheduleLegs(day, destinations);
     return refreshTripAfterPartialEdit("已移除這個停留點，其餘行程保留並重新計算受影響路段。");
+  }
+
+  async function replaceTripStopWithRecommendation(dayNumber, legIndex) {
+    const day = activeTripScheduleDays.find(item => item.day === dayNumber);
+    const current = day?.legs?.[legIndex]?.destination;
+    if (!day || !current || !["attraction", "meal", "overnight"].includes(current.type)) return;
+    if (current.type === "overnight") {
+      const item = activeTripItinerary.find(planItem => planItem.day === dayNumber);
+      if (!item) return;
+      const countyName = day.destinationBoundary?.name || countyAtPoint(Number(day.destinationPoint?.lon), Number(day.destinationPoint?.lat));
+      const excludedIds = new Set(activeTripItinerary.filter(planItem => planItem.day !== dayNumber).map(planItem => planItem.spot.id));
+      if (activeTripDetails?.startingSpotId) excludedIds.add(activeTripDetails.startingSpotId);
+      const candidates = spots.filter(spot => spot.overnightEligible !== false && spot.id !== item.spot.id && !excludedIds.has(spot.id)
+        && (!countyName || normalizeSearchText(spot.county || countyAtPoint(Number(spot.lon), Number(spot.lat))) === normalizeSearchText(countyName)))
+        .map(spot => ({ spot, distanceKm: haversineKm(day.destinationPoint, spot), hits: preferenceHits(spot, day.preferences || []) }))
+        .filter(candidate => candidate.distanceKm <= 50)
+        .sort((a, b) => b.hits.length - a.hits.length || a.distanceKm - b.distanceKm);
+      if (!candidates.length) {
+        notify("目的地附近沒有其他合適泊點，已保留目前泊點。");
+        return;
+      }
+      return replacePlannedOvernightSpot(dayNumber, candidates[0].spot.id);
+    }
+    const rejectedField = current.type === "attraction" ? "rejectedAttractionStopKeys" : "rejectedMealStopKeys";
+    const rejectedKeys = new Set(day[rejectedField] || []);
+    for (const key of current.rejectedRecommendationKeys || []) rejectedKeys.add(key);
+    rejectedKeys.add(tripPointIdentity(current));
+    day[rejectedField] = [...rejectedKeys];
+    const replacement = current.type === "attraction"
+      ? replacementTripAttraction(day, current, legIndex, rejectedKeys)
+      : replacementTripMeal(day, current, legIndex, rejectedKeys);
+    const destinations = day.legs.map(leg => leg.destination);
+    let message;
+    if (replacement) {
+      destinations[legIndex] = replacement;
+      message = "已將「" + (current.name || current.meal || "停留點") + "」換成「" + replacement.name + "」，並重新計算行程。";
+    } else {
+      destinations.splice(legIndex, 1);
+      message = "附近找不到其他合適的" + (current.type === "meal" ? "餐點" : "景點") + "，已移除此點並重新計算行程。";
+    }
+    rebuildTripScheduleLegs(day, destinations);
+    return refreshTripAfterPartialEdit(message);
   }
 
   function moveTripStop(dayNumber, legIndex, delta) {
@@ -3557,6 +3714,11 @@
       applyTripStopEdit(form);
     });
     $("#routeSchedule").addEventListener("click", event => {
+      const recommendationButton = event.target.closest("[data-trip-stop-recommend]");
+      if (recommendationButton) {
+        replaceTripStopWithRecommendation(Number(recommendationButton.dataset.day), Number(recommendationButton.dataset.leg));
+        return;
+      }
       const removeButton = event.target.closest("[data-trip-stop-remove]");
       if (removeButton) {
         removeTripStop(Number(removeButton.dataset.day), Number(removeButton.dataset.leg));
@@ -3582,6 +3744,14 @@
       setTimeout(() => map?.invalidateSize(), 220);
     });
     $("#mapRetry").addEventListener("click", loadMapBackground);
+    $("#needsInput").addEventListener("input", () => {
+      if (manualTripPreferenceSelection === null) syncInferredTripPreferences();
+    });
+    $("#planForm").addEventListener("change", event => {
+      if (event.target.matches('input[name="pref"]')) {
+        manualTripPreferenceSelection = $$("input[name='pref']:checked").map(input => input.value);
+      }
+    });
     $("#startLocationInput").addEventListener("input", () => {
       const status = $("#startLocationStatus");
       status.textContent = $("#startLocationInput").value.trim()

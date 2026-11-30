@@ -93,6 +93,10 @@
 .route-stop-edit-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .route-stop-adjustment form>small{color:var(--muted);font-size:9px;line-height:1.5}
 .trip-share-capture .route-stop-adjustment,.trip-share-capture .backup-replace-button,.trip-share-capture .route-day-tools{display:none!important}
+.preferences-help{flex-basis:100%;color:var(--muted);font-size:10px;line-height:1.5}
+.trip-preference-notice{margin:8px 0;padding:8px 10px;border-radius:8px;background:#edf4ef;color:var(--green2);font-size:10px}
+.trip-stop-recommend-button{display:inline-flex;align-items:center;margin:5px 0 3px;padding:5px 8px;border:1px solid #d6e3d9;border-radius:7px;background:#edf4ef;color:var(--green);font:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.trip-stop-recommend-button:disabled{opacity:.55;cursor:wait}
 @media(max-width:650px){.route-day-tools{justify-content:flex-start;gap:8px}.backup-actions{gap:5px}.backup-actions button{padding:4px 6px;font-size:9px}.route-stop-adjustment form{min-width:220px;max-width:270px}}
 @media(max-width:650px){.day-heading{display:grid;gap:5px}.day-distance{justify-items:start;text-align:left;white-space:normal}}
 .trip-conversation-panel{max-width:900px;margin:16px 0;border:1px solid var(--line);border-radius:16px;background:#fff;padding:18px;box-shadow:0 8px 28px rgba(21,53,43,.035)}
