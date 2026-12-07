@@ -1,0 +1,85 @@
+{
+  "source": {
+    "title": "YouTube 車泊影片補充泊點",
+    "compiledOn": "2026-12-07",
+    "limitations": "影片可佐證創作者曾到訪或車泊分享，不保證目前開放、收費或允許過夜；出發前請向管理單位確認。新點與主資料分檔，避免重新整理主資料時覆蓋。"
+  },
+  "spots": [
+    {
+      "id": "24.548998_120.730682",
+      "name": "通霄福龍宮車泊區",
+      "lat": 24.548998,
+      "lon": 120.730682,
+      "county": "苗栗縣",
+      "address": "苗栗縣通霄鎮福龍里10鄰101號",
+      "hot": "",
+      "photo": "",
+      "style": "#icon-1763-673AB7",
+      "overnightEligible": true,
+      "videoNote": "車泊影片記錄此處提供雨棚停車、盥洗等服務；影片提及的費用可能已變動，前往前請向廟方確認收費及車泊規定。",
+      "placeSourceUrl": "https://religion.olc.tw/苗栗縣/2fbd39db-370d-4b43-805a-9a4c18747b7c/index.html",
+      "placeSourceTitle": "福龍宮地址與座標資料",
+      "videoSources": [
+        {
+          "title": "苗栗車泊點 通宵福龍宮／白沙屯美食之旅",
+          "creator": "A Camp 魚露游台灣・車泊趣",
+          "url": "https://www.youtube.com/watch?v=BDIXYQ_B258"
+        },
+        {
+          "title": "二天一夜住宿只要100元：苗栗通霄福龍宮",
+          "creator": "憂娘駕駛Outdoor",
+          "url": "https://www.youtube.com/watch?v=uDwTa71Xtfc"
+        },
+        {
+          "title": "苗栗通霄車泊在超高超大雨棚：福龍宮",
+          "creator": "大大小小熹文事",
+          "url": "https://www.youtube.com/watch?v=kYQdJSGIG8I"
+        }
+      ]
+    },
+    {
+      "id": "22.696704_121.020431",
+      "name": "東遊季溫泉渡假村車宿營位",
+      "lat": 22.696704,
+      "lon": 121.020431,
+      "county": "臺東縣",
+      "address": "臺東縣卑南鄉溫泉路376巷18號",
+      "hot": "",
+      "photo": "",
+      "style": "#icon-1763-673AB7",
+      "overnightEligible": true,
+      "videoNote": "渡假村官方網站列有車宿營位，需預訂；營位、價格與設施請以官方最新資訊為準。",
+      "officialSourceUrl": "https://www.toyugi.com.tw/",
+      "officialSourceTitle": "東遊季溫泉渡假村官方網站",
+      "videoSources": [
+        {
+          "title": "東遊季露營區 知本",
+          "creator": "Dreamy life 多夢人生",
+          "url": "https://www.youtube.com/watch?v=3Ece8O_A6dc"
+        }
+      ]
+    },
+    {
+      "id": "22.745897_121.141463",
+      "name": "臺東東海運動公園車泊點",
+      "lat": 22.7458973,
+      "lon": 121.1414626,
+      "county": "臺東縣",
+      "address": "臺東縣臺東市中華路二段17號",
+      "hot": "",
+      "photo": "",
+      "style": "#icon-1763-673AB7",
+      "overnightEligible": true,
+      "videoNote": "車泊影片曾將此處列為泊點。公園附設停車場且已公告收費；能否夜宿及最新費率請依現場公告或管理單位確認。",
+      "officialSourceUrl": "https://iplay-um.sa.gov.tw/GymInfo/Index/16626",
+      "officialSourceTitle": "全國運動場館資訊網：東海運動公園",
+      "videoSources": [
+        {
+          "title": "台東的三個新春泊點：金崙秘境、海濱公園、東海運動公園",
+          "creator": "A Camp 魚露游台灣・車泊趣",
+          "url": "https://www.youtube.com/watch?v=B6738Ht-I0E"
+        }
+      ]
+    }
+  ]
+}

@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="./styles.css?v=20261207-1">
   <script defer src="./assets/vendor/leaflet.js"></script>
   <script defer src="./assets/vendor/html2canvas.min.js"></script>
-  <script defer src="./app.js?v=20261207-1"></script>
+  <script defer src="./app.js?v=20261207-2"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -40,7 +40,7 @@
     <main>
       <section class="view active" id="view-find" aria-labelledby="findTitle">
         <div class="page-heading">
-          <div><p class="eyebrow">TAIWAN ROAD TRIP</p><h1 id="findTitle">找一個今晚的泊點</h1><p class="muted">搜尋 1,344 個公開地圖泊點；也可加入全台廟宇建檔公廁與附近公廁。</p></div>
+          <div><p class="eyebrow">TAIWAN ROAD TRIP</p><h1 id="findTitle">找一個今晚的泊點</h1><p class="muted">搜尋 1,344 個公開地圖泊點，另收錄 3 個 YouTube 車泊影片分享點；也可加入全台廟宇建檔公廁與附近公廁。</p></div>
           <button class="button button-light" id="locateButton" type="button"><span>◎</span>定位附近</button>
         </div>
         <div class="search-bar">
@@ -73,7 +73,7 @@
         <div class="section-heading"><div><h2>搜尋結果</h2><span id="listSubheading">可收藏常用泊點</span></div></div>
         <div class="spot-grid" id="spotList" aria-live="polite"></div>
         <button id="loadMore" class="button button-more" type="button" hidden>載入更多</button>
-        <p class="source-note">泊點來自車床天地公開總圖；廟宇／公廁補充資料來自環境部全國公廁建檔資料；溪、河、海周邊點依泊點名稱和交通部觀光署公開座標整理。近水分類不代表車輛可開到水岸、可停車或允許過夜，也不以戲水條件篩選；請依現場標示及管理規定確認。<a href="https://media.taiwan.net.tw/zh-tw/portal/travel?Tab=Attraction" target="_blank" rel="noopener">交通部觀光署資料來源 ↗</a></p>
+        <p class="source-note">泊點來自車床天地公開總圖，另補充 YouTube 創作者影片分享的車泊點，單點附來源與現況提醒；廟宇／公廁補充資料來自環境部全國公廁建檔資料；溪、河、海周邊點依泊點名稱和交通部觀光署公開座標整理。近水分類不代表車輛可開到水岸、可停車或允許過夜，也不以戲水條件篩選；請依現場標示及管理規定確認。<a href="https://media.taiwan.net.tw/zh-tw/portal/travel?Tab=Attraction" target="_blank" rel="noopener">交通部觀光署資料來源 ↗</a></p>
       </section>
 
       <section class="view" id="view-plan" aria-labelledby="planTitle">

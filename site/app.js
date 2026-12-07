@@ -4,6 +4,7 @@
   const DB_NAME = "che-su-lutu-v1";
   const SOURCE_KML_URL = "https://www.google.com/maps/d/kml?mid=1Q3JWYBEf6JQC8M4ei6cEojTesjg&forcekml=1";
   const SPOT_DATA_URL = "./data/spots.json?v=20261028-2";
+  const YOUTUBE_SPOT_DATA_URL = "./data/youtube-spots.json?v=20261207-1";
   const COUNTY_BOUNDARY_DATA_URL = "./data/tw-counties.geojson?v=20261028-1";
   const TEMPLE_DATA_URL = "./data/temple-toilets.json?v=20261022-6";
   const WATERFRONT_DATA_URL = "./data/waterfront-points.json?v=20261022-6";
@@ -209,15 +210,17 @@
     const dataUrl = new URL(SPOT_DATA_URL, document.baseURI);
     let response;
     let countyBoundaryData;
+    let youtubeSpotData;
     const optionalJson = url => fetch(new URL(url, document.baseURI))
       .then(result => result.ok ? result.json() : null)
       .catch(() => null);
     try {
-      [response, countyBoundaryData, templeToiletData, waterfrontData] = await Promise.all([
+      [response, countyBoundaryData, templeToiletData, waterfrontData, youtubeSpotData] = await Promise.all([
         fetch(dataUrl),
         optionalJson(COUNTY_BOUNDARY_DATA_URL),
         optionalJson(TEMPLE_DATA_URL),
-        optionalJson(WATERFRONT_DATA_URL)
+        optionalJson(WATERFRONT_DATA_URL),
+        optionalJson(YOUTUBE_SPOT_DATA_URL)
       ]);
     } catch {
       if (location.protocol === "file:") {
@@ -243,6 +246,19 @@
       merged.set(spot.id, baseSpot
         ? { ...baseSpot, ...spot, locationOverride, county: locationOverride ? spot.county : (baseSpot.county || spot.county) }
         : { ...spot, locationOverride });
+    }
+    for (const spot of youtubeSpotData?.spots || []) {
+      const id = spot.id || stableId(spot.lat, spot.lon);
+      if (!Number.isFinite(Number(spot.lat)) || !Number.isFinite(Number(spot.lon))) continue;
+      const existing = merged.get(id);
+      if (!existing) {
+        merged.set(id, { ...spot, id });
+        continue;
+      }
+      const videoSources = [...new Map([...(existing.videoSources || []), ...(spot.videoSources || [])]
+        .filter(source => safeWebUrl(source.url))
+        .map(source => [source.url, source])).values()];
+      if (videoSources.length) merged.set(id, { ...existing, videoSources });
     }
     for (const temple of templeToiletData?.temples || []) {
       if (temple.id && !merged.has(temple.id)) merged.set(temple.id, temple);
@@ -968,15 +984,25 @@
       return `<li><a href="${url}" target="_blank" rel="noopener">${escapeHtml(item.name)}</a> · ${Number(item.distanceM).toLocaleString("zh-TW")} 公尺${item.category ? ` · ${escapeHtml(item.category)}` : ""}${item.grade ? ` · ${escapeHtml(item.grade)}` : ""}</li>`;
     }).join("");
     const restroomSection = toiletInfo ? `<div class="dialog-section"><h3>${toiletInfo.status === "onsite" ? "廟宇登記公廁" : "附近登記公廁"}</h3>${restroomLines ? `<ul>${restroomLines}</ul>` : ""}${nearbyLines ? `<p>附近 250 公尺內：</p><ul>${nearbyLines}</ul>` : ""}<p>資料來自環境部全國公廁建檔資料；來源未標示沖水方式、即時開放時間或外來訪客是否可使用。車泊許可請另向管理單位確認。</p><a href="https://data.moenv.gov.tw/dataset/detail/FAC_P_07" target="_blank" rel="noopener">查看環境部資料來源 ↗</a></div>` : "";
-    const titleLabel = spot.category === "temple-restroom" ? "環境部公開資料・廟宇登記公廁（非車泊點）" : "公開地圖・泊點";
+    const titleLabel = spot.category === "temple-restroom"
+      ? "環境部公開資料・廟宇登記公廁（非車泊點）"
+      : spot.videoSources?.length ? "YouTube 影片分享的車泊點" : "公開地圖・泊點";
     const spotDetails = spot.category === "temple-restroom"
       ? "這是廟宇登記公廁的位置，並非車宿泊點。廟方開放時間、訪客使用規定與停車／過夜許可須先向管理單位確認。"
-      : "本地資料只包含名稱和座標等公開地圖欄位。地點是否開放車泊、費用和設施狀態請向場地確認。";
+      : spot.videoNote || "本地資料只包含名稱和座標等公開地圖欄位。地點是否開放車泊、費用和設施狀態請向場地確認。";
+    const videoSources = (spot.videoSources || []).filter(source => safeWebUrl(source.url));
+    const spotSourceUrl = safeWebUrl(spot.placeSourceUrl || spot.officialSourceUrl);
+    const spotSourceSection = spotSourceUrl
+      ? `<div class="dialog-section"><h3>地點資料來源</h3><a href="${escapeHtml(spotSourceUrl)}" target="_blank" rel="noopener">${escapeHtml(spot.placeSourceTitle || spot.officialSourceTitle || "查看地點資料來源")} ↗</a></div>`
+      : "";
+    const videoSourceSection = videoSources.length
+      ? `<div class="dialog-section"><h3>車泊影片來源</h3><ul>${videoSources.map(source => `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener">${escapeHtml(source.title)}${source.creator ? ` · ${escapeHtml(source.creator)}` : ""} ↗</a></li>`).join("")}</ul><p>影片為創作者的到訪紀錄；費用、開放時間與過夜規定可能變動，請依現場公告或管理單位確認。</p></div>`
+      : "";
     const waterBadge = spot.waterType ? `<span class="badge waterfront-badge">${escapeHtml(spot.waterLabel || "近水點")}</span>` : "";
     const waterSourceUrl = safeWebUrl(spot.officialSourceUrl);
     const waterSection = spot.waterType ? `<div class="dialog-section"><h3>${escapeHtml(spot.waterLabel || "近水位置")}</h3><p>${escapeHtml(spot.accessEvidence || "依公開地圖名稱整理的水域附近線索；實際道路、步行距離與停車請現場確認。")}</p><p>此分類不判定是否可戲水，也不代表車輛可抵達水岸、可停車或允許車宿。</p>${waterSourceUrl ? `<a href="${escapeHtml(waterSourceUrl)}" target="_blank" rel="noopener">${escapeHtml(spot.officialSourceTitle || "查看官方地點資料")} ↗</a>` : ""}</div>` : "";
     const content = $("#dialogContent");
-    content.innerHTML = `<div class="dialog-body"><p class="dialog-eyebrow">${titleLabel}</p><h2>${escapeHtml(spot.name)}</h2><p class="dialog-coords">${Number(spot.lat).toFixed(6)}, ${Number(spot.lon).toFixed(6)}${spot.address ? ` · ${escapeHtml(spot.address)}` : ""}</p><div class="dialog-badges">${spot.county ? `<span class="badge">${escapeHtml(spot.county)}</span>` : ""}${waterBadge}${distance}${hot}${spot.photo ? `<span class="badge">來源附有圖片</span>` : ""}</div>${photo}<div class="dialog-actions"><a class="button button-primary" href="${googleSpotSearchUrl(spot)}" target="_blank" rel="noopener">Google 地點與評價 ↗</a><button class="button button-light" type="button" data-dialog-action="food" data-id="${escapeHtml(spot.id)}">搜尋附近美食</button><button class="button button-light" type="button" data-dialog-action="map" data-id="${escapeHtml(spot.id)}">地圖定位</button></div><div class="dialog-section"><h3>${spot.category === "temple-restroom" ? "地點說明" : spot.category === "waterfront" ? "近水景點資訊" : "泊點資訊"}</h3><p>${spotDetails}</p></div>${waterSection}${restroomSection}</div>`;
+    content.innerHTML = `<div class="dialog-body"><p class="dialog-eyebrow">${titleLabel}</p><h2>${escapeHtml(spot.name)}</h2><p class="dialog-coords">${Number(spot.lat).toFixed(6)}, ${Number(spot.lon).toFixed(6)}${spot.address ? ` · ${escapeHtml(spot.address)}` : ""}</p><div class="dialog-badges">${spot.county ? `<span class="badge">${escapeHtml(spot.county)}</span>` : ""}${waterBadge}${distance}${hot}${spot.photo ? `<span class="badge">來源附有圖片</span>` : ""}</div>${photo}<div class="dialog-actions"><a class="button button-primary" href="${googleSpotSearchUrl(spot)}" target="_blank" rel="noopener">Google 地點與評價 ↗</a><button class="button button-light" type="button" data-dialog-action="food" data-id="${escapeHtml(spot.id)}">搜尋附近美食</button><button class="button button-light" type="button" data-dialog-action="map" data-id="${escapeHtml(spot.id)}">地圖定位</button></div><div class="dialog-section"><h3>${spot.category === "temple-restroom" ? "地點說明" : spot.category === "waterfront" ? "近水景點資訊" : "泊點資訊"}</h3><p>${escapeHtml(spotDetails)}</p></div>${spotSourceSection}${videoSourceSection}${waterSection}${restroomSection}</div>`;
     const dialog = $("#spotDialog");
     if (typeof dialog.showModal === "function") dialog.showModal();
     else dialog.setAttribute("open", "");
@@ -2271,6 +2297,27 @@
     return place;
   }
 
+  function tripDestinationPlaceFromText(text) {
+    const value = String(text || "");
+    const cues = [...value.matchAll(/(?:前往|抵達|到達|目的地(?:是|為|在)?|直接到|到|去)\s*/gu)];
+    for (const cue of cues.reverse()) {
+      let place = value.slice(cue.index + cue[0].length).split(/[，,。；;\n]/u)[0].trim();
+      const trailingDetail = place.search(/(?:附近|周邊|一帶|途中|沿途|之後|以後|後再|再安排|順路|順便|吃飯|用餐|住宿|車泊|泊點|停留|規劃|規畫|應該|希望|預計|結果|原本|但|請幫我|幫我)/u);
+      if (trailingDetail >= 0) place = place.slice(0, trailingDetail).trim();
+      place = place.replace(/^(?:直接|先|再|就)\s*/u, "").trim();
+      if (place && !/^(?:那裡|當地|目的地|景點|泊點)$/u.test(place)) return place;
+    }
+    return "";
+  }
+
+  function tripDestinationLocationQuery(query, boundary = null) {
+    let place = String(query || "").trim().replace(/燈高林道/gu, "燈篙林道");
+    if (!place) return "";
+    if (/燈篙林道/u.test(place) && !tripCountyMentions(place).length) return `宜蘭 ${place}`;
+    if (boundary?.shortName && !tripCountyMentions(place).length) return `${boundary.shortName} ${place}`;
+    return place;
+  }
+
   function tripDestinationBoundaryFromText(text, mentions) {
     const cues = [...text.matchAll(/(?:前往|抵達|到達|目的地(?:是|為|在)?|到|去)/gu)];
     for (const cue of cues.reverse()) {
@@ -2285,11 +2332,12 @@
     let markers = [...value.matchAll(/第\s*(\d+|[一二兩三四五六七八九十]{1,3})\s*天/gu)]
       .map(match => ({ day: chineseNumber(match[1]), index: match.index }));
     const allMentions = tripCountyMentions(value);
+    const namedDestination = tripDestinationPlaceFromText(value);
     if (!markers.length) {
       const tripContext = /(?:\d+|[一二兩三四五六七八九十]{1,3})\s*(?:天|日|夜)|車泊|車宿|行程|旅程|旅遊|旅行|出發|前往|抵達|到/u.test(value);
-      if (!tripContext || !allMentions.length) return null;
+      if (!tripContext || (!allMentions.length && !namedDestination)) return null;
       markers = [{ day: 1, index: 0 }];
-    } else if (markers.length < 2 && !allMentions.length) {
+    } else if (markers.length < 2 && !allMentions.length && !namedDestination) {
       return null;
     }
 
@@ -2315,20 +2363,29 @@
       const end = markers[index + 1]?.index ?? value.length;
       const segment = value.slice(marker.index, end);
       const mentions = tripCountyMentions(segment);
+      const destinationQuery = tripDestinationPlaceFromText(segment);
       const returns = /返回|回程|返程|回家|回到起點|回到出發地/u.test(segment);
       let destinationBoundary = null;
       let returnsToStart = false;
 
-      if (marker.day === 1 && mentions.length >= 2) {
-        originBoundary = mentions[0].boundary;
-        destinationBoundary = mentions.at(-1).boundary;
-      } else if (returns) {
-        const lastMention = mentions.at(-1)?.boundary || null;
+      if (marker.day === 1 && !originBoundary && destinationQuery && /出發|起程/u.test(segment)) {
+        originBoundary = tripOriginBoundaryFromText(segment, mentions);
+      }
+      const destinationMentions = mentions.filter(item => !originBoundary || item.boundary.name !== originBoundary.name);
+      const queryBoundary = destinationQuery ? tripCountyMentions(destinationQuery).at(-1)?.boundary || null : null;
+
+      if (returns) {
+        const lastMention = destinationMentions.at(-1)?.boundary || null;
         if (lastMention && originBoundary && lastMention.name === originBoundary.name) returnsToStart = true;
-        else if (lastMention) destinationBoundary = lastMention;
-        else returnsToStart = true;
-      } else if (mentions.length) {
-        destinationBoundary = mentions.at(-1).boundary;
+        else if (!lastMention && !destinationQuery) returnsToStart = true;
+        else destinationBoundary = queryBoundary || lastMention || defaultDestinationBoundary;
+      } else if (destinationQuery) {
+        destinationBoundary = queryBoundary || destinationMentions.at(-1)?.boundary || defaultDestinationBoundary;
+      } else if (marker.day === 1 && destinationMentions.length >= 2) {
+        originBoundary = mentions[0].boundary;
+        destinationBoundary = destinationMentions.at(-1).boundary;
+      } else if (destinationMentions.length) {
+        destinationBoundary = destinationMentions.at(-1).boundary;
         if (marker.day === 1 && /出發|起程|起點/u.test(segment) && !/到|前往|抵達|去/u.test(segment)) {
           originBoundary = originBoundary || destinationBoundary;
           destinationBoundary = null;
@@ -2340,10 +2397,10 @@
         destinationBoundary = defaultDestinationBoundary;
       }
 
-      requestedDays.set(marker.day, { day: marker.day, destinationBoundary, returnsToStart, segment });
+      requestedDays.set(marker.day, { day: marker.day, destinationBoundary, destinationQuery, returnsToStart, segment });
     }
 
-    if (!requestedDays.size || ![...requestedDays.values()].some(item => item.destinationBoundary || item.returnsToStart)) return null;
+    if (!requestedDays.size || ![...requestedDays.values()].some(item => item.destinationBoundary || item.destinationQuery || item.returnsToStart)) return null;
     const nightsMatch = value.match(/(\d+|[一二兩三四五六七八九十]{1,3})\s*夜/u);
     const nights = nightsMatch ? Math.max(0, Math.min(days - 1, chineseNumber(nightsMatch[1]))) : Math.max(0, days - 1);
     const plannedDays = [];
@@ -2353,9 +2410,9 @@
       if (requested?.destinationBoundary) previousDestination = requested.destinationBoundary;
       if (requested?.returnsToStart) {
         plannedDays.push(requested);
-      } else if (day === days && day > nights && previousDestination && !requested?.destinationBoundary) {
+      } else if (day === days && day > nights && previousDestination && !requested?.destinationBoundary && !requested?.destinationQuery) {
         plannedDays.push({ day, destinationBoundary: null, returnsToStart: true, segment: requested?.segment || "" });
-      } else if (requested?.destinationBoundary || previousDestination) {
+      } else if (requested?.destinationBoundary || requested?.destinationQuery || previousDestination) {
         plannedDays.push({ ...requested, day, destinationBoundary: requested?.destinationBoundary || previousDestination, returnsToStart: false, segment: requested?.segment || "" });
       } else {
         plannedDays.push({ ...requested, day, destinationBoundary: null, returnsToStart: false, segment: requested?.segment || "" });
@@ -2513,7 +2570,9 @@
             && (!countyName || normalizeSearchText(spot.county || countyAtPoint(Number(spot.lon), Number(spot.lat))) === normalizeSearchText(countyName)))
             .map(spot => ({ spot, distanceKm: haversineKm(routeDay.destinationPoint, spot), hits: preferenceHits(spot, preferences) }))
             .filter(item => item.distanceKm <= 50)
-            .sort((a, b) => b.hits.length - a.hits.length || a.distanceKm - b.distanceKm);
+            .sort((a, b) => routeDay.destinationQuery
+              ? a.distanceKm - b.distanceKm || b.hits.length - a.hits.length
+              : b.hits.length - a.hits.length || a.distanceKm - b.distanceKm);
           const choice = candidates[0];
           if (choice) {
             const end = { lat: Number(choice.spot.lat), lon: Number(choice.spot.lon) };
@@ -2933,7 +2992,9 @@
         && (!countyName || normalizeSearchText(spot.county || countyAtPoint(Number(spot.lon), Number(spot.lat))) === normalizeSearchText(countyName)))
         .map(spot => ({ spot, distanceKm: haversineKm(day.destinationPoint, spot), hits: preferenceHits(spot, day.preferences || []) }))
         .filter(candidate => candidate.distanceKm <= 50)
-        .sort((a, b) => b.hits.length - a.hits.length || a.distanceKm - b.distanceKm);
+        .sort((a, b) => day.destinationQuery
+          ? a.distanceKm - b.distanceKm || b.hits.length - a.hits.length
+          : b.hits.length - a.hits.length || a.distanceKm - b.distanceKm);
       if (!candidates.length) {
         notify("目的地附近沒有其他合適泊點，已保留目前泊點。");
         return;
@@ -3865,9 +3926,14 @@
           if (!tripOrigin) throw new Error("請先輸入起點、選擇泊點或允許定位，再規劃返程路線。");
           const destinations = await Promise.all(routeRequest.days.map(async day => {
             if (day.returnsToStart) return { destinationPoint: { lat: tripOrigin.lat, lon: tripOrigin.lon }, destinationName: tripOrigin.label };
-            if (day.destinationBoundary) {
-              const place = await resolveTripStartLocation(day.destinationBoundary.shortName);
-              return { destinationPoint: { lat: place.lat, lon: place.lon }, destinationName: place.label };
+            if (day.destinationQuery || day.destinationBoundary) {
+              const locationQuery = tripDestinationLocationQuery(day.destinationQuery, day.destinationBoundary);
+              const place = await resolveTripStartLocation(locationQuery || day.destinationBoundary.shortName);
+              return {
+                destinationPoint: { lat: place.lat, lon: place.lon },
+                destinationName: place.label,
+                destinationBoundary: day.destinationBoundary
+              };
             }
             return null;
           }));
