@@ -168,6 +168,83 @@
           "url": "https://www.youtube.com/watch?v=gySphThWyiQ"
         }
       ]
+    },
+    {
+      "id": "24.809060_121.696120",
+      "name": "充電莊露營區",
+      "lat": 24.80906,
+      "lon": 121.69612,
+      "county": "宜蘭縣",
+      "address": "宜蘭縣礁溪鄉匏杓崙路150之8號",
+      "overnightEligible": false,
+      "videoNote": "營區官方提供車泊預約方案；公開露營場狀態資料另標示區域計畫法疑慮，尚未查到官方解除資料，因此先不納入自動行程安排。請先向宜蘭縣主管機關確認土地使用狀態，並向營區確認車泊日期與費用。",
+      "placeSourceUrl": "https://camping.knowhowking.com/campsite/%E5%AE%9C%E8%98%AD%E7%A4%81%E6%BA%AA_%E5%85%85%E9%9B%BB%E9%9C%B2%E7%87%9F%E5%8D%80/",
+      "placeSourceTitle": "充電莊露營場狀態摘要（有法規疑慮，先向主管機關確認）",
+      "videoSources": [
+        {
+          "title": "宜蘭礁溪充電莊露營區車宿，全區雨棚，下雨天也不怕",
+          "creator": "露營人生",
+          "url": "https://www.youtube.com/watch?v=KT9uRMOMXZg"
+        },
+        {
+          "title": "魚鬆單飛日系列：充電莊、車泊與營區夜景",
+          "creator": "A Camp 魚露游台灣・車泊趣",
+          "url": "https://www.youtube.com/watch?v=fIlc1zKCGN8"
+        },
+        {
+          "title": "宜蘭充電莊露營區車泊體驗",
+          "creator": "堤那吉米 TJ VanLife",
+          "url": "https://www.youtube.com/watch?v=Ka56RAAMsjY"
+        }
+      ]
+    },
+    {
+      "id": "24.221417_121.239472",
+      "name": "福壽山農場露營區",
+      "lat": 24.2214167,
+      "lon": 121.2394722,
+      "county": "臺中市",
+      "overnightEligible": true,
+      "videoNote": "農場公告車內過夜視同露營車並依營位計費；草地區禁止停放露營車輛，請依規定預約與停放。高山道路、天候及場區規則請出發前確認。",
+      "placeSourceUrl": "https://www.fushoushan.com.tw/Outer/CamPrecautions",
+      "placeSourceTitle": "福壽山農場露營區官方注意事項",
+      "videoSources": [
+        {
+          "title": "Tesla 車宿：福壽山農場露營區體驗",
+          "url": "https://www.youtube.com/watch?v=XRKuyXgD6jY"
+        }
+      ]
+    },
+    {
+      "id": "24.288871_120.704704",
+      "name": "台中市后里環保公園車泊專區",
+      "lat": 24.2888708,
+      "lon": 120.7047044,
+      "county": "臺中市",
+      "videoSources": [
+        {
+          "title": "50歲退休，我決定獨自睡在雨中｜后里環保公園車中泊",
+          "url": "https://www.youtube.com/watch?v=LE5l8j9xtwc"
+        },
+        {
+          "title": "城市車泊 EP3：后里環保公園車泊專區",
+          "url": "https://www.youtube.com/watch?v=bayrkOc3Q7I"
+        }
+      ]
+    },
+    {
+      "id": "23.867119_120.915569",
+      "name": "朝霧停車場",
+      "lat": 23.867119,
+      "lon": 120.915569,
+      "county": "南投縣",
+      "videoSources": [
+        {
+          "title": "日月潭朝霧碼頭車泊：環潭自行車與周邊泊點",
+          "creator": "A Camp 魚露游台灣・車泊趣",
+          "url": "https://www.youtube.com/watch?v=MeAj22OJZmQ"
+        }
+      ]
     }
   ]
 }
