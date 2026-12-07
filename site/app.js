@@ -3385,7 +3385,7 @@
       captureRoot.className = "trip-share-capture";
       captureRoot.style.cssText = `position:fixed;left:-100000px;top:0;width:${cssWidth}px;padding:34px;background:#f7f8f5;color:#173e34;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;box-sizing:border-box;`;
       captureRoot.innerHTML = `<header style="margin:0 0 20px;padding:0 0 16px;border-bottom:1px solid #dce5df"><p style="margin:0 0 7px;color:#789087;font-size:12px;letter-spacing:2px;font-weight:700">車宿旅圖・行程分享</p><h1 style="margin:0 0 6px;font-size:26px;line-height:1.3">行程規劃</h1><p style="margin:0;color:#738078;font-size:13px;line-height:1.6">${escapeHtml($("#needsInput").value.trim() || "我的車宿旅程")}</p></header>`;
-      for (const selector of ["#routeSchedule", "#itinerary"]) {
+      for (const selector of ["#itinerary", "#routeSchedule"]) {
         const source = $(selector);
         if (!source?.textContent.trim()) continue;
         captureRoot.append(source.cloneNode(true));
@@ -3465,42 +3465,62 @@
       : options.routeStatus === "loading" ? "正在計算路線…"
         : options.routeStatus === "unavailable" ? "道路服務暫不可用"
           : "沒有可用道路路線";
+    const recommendationVisual = (point, theme, label, icon) => {
+      const source = [point?.photo, point?.image, point?.picture, point?.imageUrl, point?.coverImage]
+        .find(value => /^https?:\/\//iu.test(String(value || "").trim()));
+      return source
+        ? `<div class="trip-rec-visual ${theme}"><img src="${escapeHtml(source)}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${escapeHtml(label)}</span></div>`
+        : `<div class="trip-rec-visual ${theme} trip-rec-visual-placeholder"><span class="trip-rec-icon" aria-hidden="true">${icon}</span><span>${escapeHtml(label)}</span></div>`;
+    };
     const dayCards = items.map(item => {
       const hits = item.hits.length ? item.hits.map(key => `<span class="badge">符合${prefLabels[key]}</span>`).join("") : "";
       const warning = item.exceeded ? `<p class="plan-warning">此點超過設定的 ${details.maxKm} 公里直線上限，是當下可選的最近點。</p>` : "";
-      const backupRows = (item.backups || []).map((backup, index) => `<li><span class="backup-rank">${index + 1}</span><div><strong>${escapeHtml(backup.spot.name)}</strong><small>距規劃泊點 ${formatDistanceKm(backup.distanceKm)}（直線）</small></div><div class="backup-actions"><a href="${escapeHtml(mapsDirectionsUrl(item.origin, backup.spot))}" target="_blank" rel="noopener">導航 ↗</a><button type="button" class="backup-replace-button" data-replace-overnight-day="${item.day}" data-replace-overnight-spot="${escapeHtml(backup.spot.id)}"${options.routeStatus === "loading" ? " disabled" : ""}>改用此泊點</button></div></li>`).join("") || `<li>沒有其他可用的備援泊點。</li>`;
-      const foodRows = item.foods === null && options.loadingData
-        ? `<tr><td colspan="5">正在載入美食目錄…</td></tr>`
-        : [
+      const backupCards = (item.backups || []).map((backup, index) => {
+        const directions = escapeHtml(mapsDirectionsUrl(item.origin, backup.spot));
+        return `<article class="trip-rec-card trip-backup-card">${recommendationVisual(backup.spot, "trip-rec-visual-camp", `備援 ${index + 1}`, "泊")}<div class="trip-rec-copy"><p class="trip-rec-meta">距主要泊點 ${formatDistanceKm(backup.distanceKm)}（直線）</p><h4>${escapeHtml(backup.spot.name)}</h4><div class="trip-rec-actions"><a href="${directions}" target="_blank" rel="noopener">導航 ↗</a><button type="button" class="backup-replace-button" data-replace-overnight-day="${item.day}" data-replace-overnight-spot="${escapeHtml(backup.spot.id)}"${options.routeStatus === "loading" ? " disabled" : ""}>改用此泊點</button></div></div></article>`;
+      }).join("") || `<div class="trip-rec-empty">目前沒有其他可用的備援泊點。</div>`;
+      const meals = [
           { key: "breakfast", label: "早餐" },
           { key: "lunch", label: "午餐" },
           { key: "dinner", label: "晚餐" }
-        ].map(meal => {
+        ];
+      const foodSections = meals.map(meal => {
           const foods = item.foods?.[meal.key]?.foods || [];
           const bloggerUrl = escapeHtml(bloggerFoodSearchUrl(item.spot, meal.label));
-          const recommendations = foods.map(food => {
+          const recommendations = foods.map((food, index) => {
             const address = [food.city, food.town, food.address].filter(Boolean).join(" ");
             const opening = String(food.opening || "").trim();
-            const hours = opening ? `登錄營業時間：${opening.slice(0, 72)}${opening.length > 72 ? "…" : ""}` : "營業時間未提供，請先確認";
-            const details = [address, food.mealSuitabilityLabel, hours].filter(Boolean).join(" · ");
-            return `<tr><th><a href="${escapeHtml(mapsDirectionsUrl(item.spot, food))}" target="_blank" rel="noopener">${escapeHtml(food.name)}・導航 ↗</a><small>${escapeHtml(details)}</small></th><td>${formatDistanceKm(food.distanceKm)}</td><td>${food.roadMetrics ? formatDriveDistance(food.roadMetrics.distanceM) : routeLabel(null)}</td><td>${food.roadMetrics ? formatDriveDuration(food.roadMetrics.durationS) : options.routeStatus === "loading" ? "計算中…" : "—"}</td><td><a href="${escapeHtml(mapsDirectionsUrl(item.spot, food))}" target="_blank" rel="noopener">導航 ↗</a></td></tr>`;
+            const availability = food.mealAvailability === "open" ? "推薦時段有營業紀錄" : food.mealAvailability === "closed" ? "推薦時段可能未營業" : "營業狀況待確認";
+            const mapUrl = escapeHtml(googleSearchUrl(food.name, food.lat, food.lon, "near"));
+            const directions = escapeHtml(mapsDirectionsUrl(item.spot, food));
+            const meta = [address, food.mealSuitabilityLabel, availability, opening ? `登錄時間 ${opening.slice(0, 48)}${opening.length > 48 ? "…" : ""}` : ""].filter(Boolean).join(" · ");
+            const icon = meal.key === "breakfast" ? "晨" : meal.key === "lunch" ? "食" : "夜";
+            return `<article class="trip-rec-card trip-food-card">${recommendationVisual(food, `trip-rec-visual-${meal.key}`, `${meal.label} ${index + 1}`, icon)}<div class="trip-rec-copy"><p class="trip-rec-meta">${meal.label} · 距泊點 ${formatDistanceKm(food.distanceKm)}</p><h4>${escapeHtml(food.name)}</h4><p class="trip-rec-description">${escapeHtml(meta || "店家資料待確認")}</p><div class="trip-rec-actions"><a href="${directions}" target="_blank" rel="noopener">Google 地圖導航 ↗</a><a class="trip-rec-review-link" href="${mapUrl}" target="_blank" rel="noopener">地點與評價</a></div></div></article>`;
           }).join("");
           const fallbackUrl = escapeHtml(googleSearchUrl(`${meal.label} 餐廳`, item.spot.lat, item.spot.lon, "near"));
-          const missingRows = foods.length < 5
-            ? `<tr class="meal-missing-row"><th>${meal.label}推薦不足 5 家</th><td colspan="3">目錄中符合餐別的店家不足；可搜尋確認餐點和營業狀況</td><td><a href="${fallbackUrl}" target="_blank" rel="noopener">搜尋 ↗</a></td></tr>`
+          const fallback = item.foods === null && options.loadingData ? "" : foods.length < 5
+            ? `<a class="trip-rec-search-more" href="${fallbackUrl}" target="_blank" rel="noopener">目錄不足 ${5 - foods.length} 家，搜尋附近店家 ↗</a>`
             : "";
-          return `<tr class="meal-section-row"><th colspan="5"><span class="meal-section-heading"><span>${meal.label}推薦 ${foods.length}/5</span><a href="${bloggerUrl}" target="_blank" rel="noopener noreferrer" aria-label="搜尋${escapeHtml(item.spot.name)}附近${meal.label}網路部落客美食">網路部落客美食 ↗</a></span></th></tr>${recommendations}${missingRows}`;
+          const cards = item.foods === null && options.loadingData
+            ? `<div class="trip-rec-empty">正在整理${meal.label}推薦…</div>`
+            : recommendations || `<div class="trip-rec-empty">目前沒有符合${meal.label}的店家。</div>`;
+          return `<section class="trip-rec-section trip-meal-section"><header class="trip-rec-heading"><div><h4>${meal.label}推薦 ${foods.length}/5</h4><span>依餐點類型與距離整理</span></div><a href="${bloggerUrl}" target="_blank" rel="noopener noreferrer" aria-label="搜尋${escapeHtml(item.spot.name)}附近${meal.label}網路部落客美食">網路部落客美食 ↗</a></header><div class="trip-rec-rail">${cards}</div>${fallback}</section>`;
         }).join("");
-      const attractionRows = item.attractions === null && options.loadingData
-        ? `<li>正在載入景點目錄…</li>`
-        : (item.attractions || []).map(attraction => `<li><a href="${escapeHtml(googleSearchUrl(attraction.name, attraction.lat, attraction.lon, "near"))}" target="_blank" rel="noopener">${escapeHtml(attraction.name)} ↗</a><small>${escapeHtml(attraction.category || "觀光署登錄景點")} · 距泊點 ${formatDistanceKm(attraction.distanceKm)}（直線）</small></li>`).join("") || `<li>25 公里內沒有找到觀光署登錄景點。<a href="${escapeHtml(googleSearchUrl("景點", item.spot.lat, item.spot.lon, "near"))}" target="_blank" rel="noopener">用 Google 地圖搜尋 ↗</a></li>`;
+      const attractionCards = (item.attractions || []).map((attraction, index) => {
+        const mapUrl = escapeHtml(googleSearchUrl(attraction.name, attraction.lat, attraction.lon, "near"));
+        return `<a class="trip-rec-card trip-attraction-card" href="${mapUrl}" target="_blank" rel="noopener">${recommendationVisual(attraction, "trip-rec-visual-attraction", `經典 ${index + 1}`, "景")}<div class="trip-rec-copy"><p class="trip-rec-meta">${escapeHtml(attraction.category || "附近景點")} · 距泊點 ${formatDistanceKm(attraction.distanceKm)}</p><h4>${escapeHtml(attraction.name)}</h4><span class="trip-rec-card-link">Google 地圖地點與評價 ↗</span></div></a>`;
+      }).join("");
+      const attractionContent = item.attractions === null && options.loadingData
+        ? `<div class="trip-rec-empty">正在尋找附近景點…</div>`
+        : attractionCards || `<div class="trip-rec-empty">附近目錄沒有景點；<a href="${escapeHtml(googleSearchUrl("景點", item.spot.lat, item.spot.lon, "near"))}" target="_blank" rel="noopener">用 Google 地圖搜尋 ↗</a></div>`;
       const mainRouteLink = escapeHtml(mapsDirectionsUrl(item.origin, item.spot));
-      const foodTable = `<div class="day-route-table-wrap"><table class="day-route-table" aria-label="第 ${item.day} 天行程里程與三餐推薦美食"><thead><tr><th>路段／美食</th><th>直線距離</th><th>道路里程</th><th>行車時間</th><th>導航</th></tr></thead><tbody><tr class="main-route-row"><th>第 ${item.day} 天：${escapeHtml(item.originName)} → ${escapeHtml(item.spot.name)}</th><td>${formatDistanceKm(item.distance)}</td><td>${item.roadMetrics ? formatDriveDistance(item.roadMetrics.distanceM) : routeLabel(null)}</td><td>${item.roadMetrics ? formatDriveDuration(item.roadMetrics.durationS) : options.routeStatus === "loading" ? "計算中…" : "—"}</td><td><a href="${mainRouteLink}" target="_blank" rel="noopener">導航 ↗</a></td></tr>${foodRows}</tbody></table></div>`;
-      return `<article class="day-card"><div class="day-number">DAY<b>${item.day}</b></div><div class="day-main"><div class="day-heading"><div><h3>${escapeHtml(item.spot.name)}</h3><p>由 ${escapeHtml(item.originName)} 出發 · ${Number(item.spot.lat).toFixed(5)}, ${Number(item.spot.lon).toFixed(5)}</p></div><span class="day-distance">${routeLabel(item.roadMetrics)}<small>直線 ${item.distance.toFixed(1)} 公里</small></span></div><div class="spot-badges">${hits}</div>${warning}<div class="day-actions"><a href="${mainRouteLink}" target="_blank" rel="noopener">Google 導航 ↗</a><button type="button" data-action="food" data-id="${escapeHtml(item.spot.id)}">附近美食</button><button type="button" data-action="attractions" data-id="${escapeHtml(item.spot.id)}">附近景點</button><button type="button" data-action="details" data-id="${escapeHtml(item.spot.id)}">泊點資訊</button></div><section class="day-plan-section"><h4>備援泊點（最近三個）</h4><ol class="backup-list">${backupRows}</ol></section><section class="day-plan-section"><h4>行程里程與三餐推薦</h4>${foodTable}</section><section class="day-plan-section"><h4>附近景點</h4><ul class="nearby-attraction-list">${attractionRows}</ul></section></div></article>`;
+      const spotPhoto = /^https?:\/\//iu.test(String(item.spot.photo || "").trim())
+        ? `<img src="${escapeHtml(item.spot.photo)}" alt="${escapeHtml(item.spot.name)}" loading="lazy" referrerpolicy="no-referrer">`
+        : `<div class="trip-day-cover-art" aria-hidden="true"><span>車宿旅圖</span><b>夜宿</b></div>`;
+      return `<article class="trip-day-feed-card"><div class="trip-day-cover">${spotPhoto}<div class="trip-day-cover-shade"></div><div class="trip-day-cover-copy"><span>DAY ${String(item.day).padStart(2, "0")} · 今晚泊點</span><h3>${escapeHtml(item.spot.name)}</h3><p>${escapeHtml(item.originName)} → ${escapeHtml(item.spot.name)}</p><strong>${routeLabel(item.roadMetrics)} <small>· 直線 ${formatDistanceKm(item.distance)}</small></strong></div></div><div class="trip-day-feed-content"><div class="trip-day-feed-actions"><a href="${mainRouteLink}" target="_blank" rel="noopener">Google 地圖導航 ↗</a><button type="button" data-action="food" data-id="${escapeHtml(item.spot.id)}">附近美食</button><button type="button" data-action="attractions" data-id="${escapeHtml(item.spot.id)}">附近景點</button><button type="button" data-action="details" data-id="${escapeHtml(item.spot.id)}">泊點資訊</button></div><div class="trip-day-badges">${hits}</div>${warning}<section class="trip-rec-section"><header class="trip-rec-heading"><div><h4>備援泊點</h4><span>附近最多三個選擇</span></div></header><div class="trip-rec-rail">${backupCards}</div></section>${foodSections}<section class="trip-rec-section"><header class="trip-rec-heading"><div><h4>經典必訪</h4><span>泊點周邊值得順遊的景點</span></div><a href="${escapeHtml(googleSearchUrl("景點", item.spot.lat, item.spot.lon, "near"))}" target="_blank" rel="noopener">更多景點 ↗</a></header><div class="trip-rec-rail">${attractionContent}</div></section></div></article>`;
     }).join("");
     const plannedNights = details.destinationPlan ? details.nights : details.days;
     const omitted = items.length < plannedNights ? `<p class="plan-warning">找到 ${items.length} 個不重複泊點，少於需求的 ${plannedNights} 夜；可更改目的地或起點。</p>` : "";
-    const needsLine = details.needs ? `<span>需求：${escapeHtml(details.needs.slice(0, 90))}</span>` : `<span>偏好：${escapeHtml(prefText || "未指定")}</span>`;
     const loadingDirectory = options.loadingData ? `<p class="plan-progress">正在載入推薦美食與附近景點…</p>` : "";
     const directoryNotice = options.directoryError ? `<p class="plan-warning">部分官方美食或景點目錄暫時無法載入，其他行程資訊仍可查看。</p>` : "";
     const mealNotice = `<p class="form-disclaimer">三餐清單會依餐點類型篩選，冰品、甜點和飲料店不列入正餐；早餐優先列早餐店、早午餐和常見早餐餐點，其他店家會註明餐點供應尚未確認。營業時段與菜單仍請出發前確認。</p>`;
@@ -3509,7 +3529,8 @@
       : options.routeStatus === "unavailable" ? `<p class="plan-warning">道路距離服務暫不可用；可開啟導航查看即時路線與時間。行車資料由 <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a> 依 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 道路網估算，不含即時路況。</p>`
         : options.routeStatus === "ready" ? `<p class="form-disclaimer">行車里程與時間由 <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a> 依 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 道路資料估算，不含即時路況；泊點與景點直線距離為座標計算。出發前請用導航確認路況、開放狀態及車泊規定。</p>` : "";
     const tripTitle = details.destinationPlan ? `${details.days} 天 ${details.nights} 夜行程建議` : `${details.days} 天車宿建議`;
-    root.innerHTML = `<div class="trip-summary"><strong>${tripTitle}</strong><span>起點：${escapeHtml(details.startLabel)}<br>${needsLine}</span></div>${omitted}${details.exceeded && !omitted ? `<p class="plan-warning">部分日程超過距離上限，請檢查 Google 道路導航里程。</p>` : ""}${loadingDirectory}${directoryNotice}${routeNotice}${mealNotice}${dayCards}`;
+    const tripNeed = details.needs || `偏好：${prefText || "未指定"}`;
+    root.innerHTML = `<section class="trip-presentation"><header class="trip-presentation-heading"><div><p class="trip-presentation-kicker">TAIWAN ROAD TRIP</p><h2>${tripTitle}</h2><p>從 ${escapeHtml(details.startLabel)} 出發 · ${escapeHtml(tripNeed.slice(0, 120))}</p></div><span class="trip-presentation-count">${items.length}<small>晚泊點</small></span></header>${omitted}${details.exceeded && !omitted ? `<p class="plan-warning">部分日程超過距離上限，請檢查 Google 道路導航里程。</p>` : ""}${loadingDirectory}${directoryNotice}${routeNotice}${mealNotice}<div class="trip-day-feed">${dayCards}</div></section>`;
   }
 
   function parseCsv(text) {

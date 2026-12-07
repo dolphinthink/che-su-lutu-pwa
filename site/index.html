@@ -11,10 +11,10 @@
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/icon-180.png">
   <link rel="stylesheet" href="./assets/vendor/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=20261130-1">
+  <link rel="stylesheet" href="./styles.css?v=20261207-1">
   <script defer src="./assets/vendor/leaflet.js"></script>
   <script defer src="./assets/vendor/html2canvas.min.js"></script>
-  <script defer src="./app.js?v=20261130-3"></script>
+  <script defer src="./app.js?v=20261207-1"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -100,6 +100,7 @@
           <div><strong>行程已規劃完成</strong><small>可分享或下載成 PNG 圖片。</small></div>
           <button class="button button-light" id="exportTripPngButton" type="button">分享／匯出 PNG</button>
         </div>
+        <div id="itinerary" class="itinerary" aria-live="polite"><div class="empty-state"><span class="empty-icon">✳</span><strong>你的行程會顯示在這裡</strong><p>先填寫天數和偏好，再按「規劃我的行程」。</p></div></div>
         <section class="trip-conversation-panel" id="tripAdjustmentPanel" aria-labelledby="tripAdjustmentTitle" hidden>
           <div class="trip-conversation-heading"><div><h2 id="tripAdjustmentTitle">用對話微調行程</h2><p>像聊天一樣說明要怎麼調整；可連續輸入多項，變更會套用在目前行程。</p></div></div>
           <div class="trip-conversation-messages" id="tripAdjustmentMessages" role="log" aria-live="polite" aria-relevant="additions"></div>
@@ -111,7 +112,6 @@
           <p class="trip-conversation-status" id="tripAdjustmentStatus">改泊點時會一併更新附近備援泊點、景點、美食和後續行程。</p>
         </section>
         <div id="routeSchedule" class="route-schedule" aria-live="polite"></div>
-        <div id="itinerary" class="itinerary" aria-live="polite"><div class="empty-state"><span class="empty-icon">✳</span><strong>你的行程會顯示在這裡</strong><p>先填寫天數和偏好，再按「規劃我的行程」。</p></div></div>
       </section>
 
       <section class="view" id="view-food" aria-labelledby="foodTitle">
