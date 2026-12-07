@@ -80,6 +80,94 @@
           "url": "https://www.youtube.com/watch?v=B6738Ht-I0E"
         }
       ]
+    },
+    {
+      "id": "24.560694_121.101861",
+      "name": "鹿林道營地",
+      "lat": 24.5606944,
+      "lon": 121.1018611,
+      "county": "新竹縣",
+      "address": "新竹縣五峰鄉桃山村大鹿林道3K處",
+      "hot": "",
+      "photo": "",
+      "style": "#icon-1763-673AB7",
+      "overnightEligible": true,
+      "videoNote": "營地官方已公告取得新竹縣政府露營場登記；營位與停車方式依預約區域安排。車宿前請先向營地確認可停車營位、車型限制與當期規定。",
+      "officialSourceUrl": "https://www.lulin.com.tw/page/news.php",
+      "officialSourceTitle": "鹿林道營地官方公告：露營場登記與地址座標",
+      "videoSources": [
+        {
+          "title": "新竹五峰鹿林道營地、觀霧與車尾帳車宿",
+          "creator": "林來哥",
+          "url": "https://www.youtube.com/watch?v=YBRj8H1zD-I"
+        }
+      ]
+    },
+    {
+      "id": "21.929170_120.730050",
+      "name": "O'GLAMPING 墾丁貓鼻頭露營莊園",
+      "lat": 21.92917,
+      "lon": 120.73005,
+      "county": "屏東縣",
+      "address": "屏東縣恆春鎮下泉路90號",
+      "hot": "",
+      "photo": "",
+      "style": "#icon-1763-673AB7",
+      "overnightEligible": true,
+      "videoNote": "官方提供露營車停放營位，需依營位規則預訂；目前可訂日期、車位與費用請以官方訂房資訊及現場規定為準。",
+      "officialSourceUrl": "https://www.oglamping.com/e-type-2/",
+      "officialSourceTitle": "O'GLAMPING 官方露營車位與入住資訊",
+      "videoSources": [
+        {
+          "title": "O'GLAMPING 墾丁貓鼻頭露營莊園露營體驗",
+          "creator": "Dreamy life 多夢人生",
+          "url": "https://www.youtube.com/watch?v=pL3oSmat2Xk"
+        },
+        {
+          "title": "露營車環島營區介紹：墾丁貓鼻頭 O'GLAMPING",
+          "creator": "一繩 X 極限專賣",
+          "url": "https://www.youtube.com/watch?v=K8Fv218r_Ls"
+        }
+      ]
+    },
+    {
+      "id": "23.006385_120.386823",
+      "name": "五號樹屋",
+      "lat": 23.00638500971,
+      "lon": 120.38682322884,
+      "county": "臺南市",
+      "address": "臺南市龍崎區土崎里觀音山5號",
+      "hot": "",
+      "photo": "",
+      "style": "#icon-1763-673AB7",
+      "overnightEligible": true,
+      "videoNote": "YouTuber 曾記錄此處提供預約車宿，收費方式可能變動；前往前請聯絡場主確認目前是否接待車宿、可停車位置、預約方式及費用。山區道路較窄，請依場方指引前往。",
+      "placeSourceUrl": "https://smiletaiwan.cw.com.tw/article/273",
+      "placeSourceTitle": "微笑台灣：五號樹屋地點與聯絡資訊",
+      "videoSources": [
+        {
+          "title": "台南露營車泊點：五號樹屋車宿體驗",
+          "creator": "老婆大人",
+          "url": "https://www.youtube.com/watch?v=wpwrETUlqJo"
+        },
+        {
+          "title": "讓我最放鬆的一次車宿：台南龍崎生命樹五號樹屋",
+          "url": "https://www.youtube.com/watch?v=9x5cbEsS9BA"
+        }
+      ]
+    },
+    {
+      "id": "23.542712_120.605825",
+      "name": "奉天岩-明海良心商店",
+      "lat": 23.542712,
+      "lon": 120.605825,
+      "videoSources": [
+        {
+          "title": "超狂宮廟：奉天岩免費車宿、共用廚房與停車攻略",
+          "creator": "憂娘駕駛Outdoor",
+          "url": "https://www.youtube.com/watch?v=gySphThWyiQ"
+        }
+      ]
     }
   ]
 }

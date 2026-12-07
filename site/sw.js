@@ -1,9 +1,9 @@
-const CACHE_NAME = "che-su-lutu-shell-v65";
+const CACHE_NAME = "che-su-lutu-shell-v66";
 const CORE_SHELL = [
   "./",
   "./index.html",
   "./styles.css?v=20261207-1",
-  "./app.js?v=20261207-2",
+  "./app.js?v=20261207-3",
   "./manifest.webmanifest"
 ];
 const OPTIONAL_SHELL = [
@@ -15,7 +15,7 @@ const OPTIONAL_SHELL = [
   "./assets/vendor/leaflet.js",
   "./assets/vendor/html2canvas.min.js",
   "./data/spots.json?v=20261028-2",
-  "./data/youtube-spots.json?v=20261207-1",
+  "./data/youtube-spots.json?v=20261207-2",
   "./data/tw-counties.geojson?v=20261028-1",
   "./data/temple-toilets.json?v=20261022-6",
   "./data/waterfront-points.json?v=20261022-6",
